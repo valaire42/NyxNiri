@@ -1,5 +1,9 @@
 # Runtime-generated Fish state
 /v2/fish/fish_variables
+/v2/fish/completions/
+/v2/fish/conf.d/autopair.fish
+/v2/fish/conf.d/fzf.fish
+/v2/fish/functions/
 
 # Runtime-selected Niri effect profile
 /v2/niri/effects.kdl
