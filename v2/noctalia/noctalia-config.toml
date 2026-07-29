@@ -115,8 +115,8 @@ custom_schedule = false
 
 [nightlight]
 enabled = false
-temperature_day = 6500
-temperature_night = 5500
+temperature_day = 10000
+temperature_night = 8900
 
 [osd]
 background_opacity = 0.84999998100101948
@@ -132,7 +132,7 @@ font_family = "Noto Sans CJK SC"
 settings_show_advanced = true
 
 [shell.greeter_sync]
-auto_sync = true
+auto_sync = false
 privilege_command = "pkexec"
 
 [shell.panel]
@@ -189,7 +189,7 @@ variant = "default"
 [theme]
 builtin = "Ayu"
 community_palette = "One Dark Two"
-mode = "auto"
+mode = "dark"
 source = "wallpaper"
 wallpaper_scheme = "m3-content"
 
@@ -198,7 +198,7 @@ builtin_ids = ["kitty", "qt", "starship"]
 community_ids = []
 
 [wallpaper]
-directory = "/home/ray/图片/Wallpapers"
+directory = "/home/valaire/图片/wallpapers"
 fill_mode = "crop"
 
 
@@ -224,4 +224,4 @@ type = "noctalia/mpvpaper:mpvpaper"
 [plugin_settings."noctalia/mpvpaper"]
 mpv_options = "--script=~/.config/noctalia/mpv-hook.lua"
 picker_placement = "floating"
-video_directory = "/home/ray/图片/Wallpapers/video"
+video_directory = "/home/valaire/图片/wallpapers/video"

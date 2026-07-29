@@ -8,21 +8,30 @@ set -g PROXY_ADDR "127.0.0.1:7890"
 # 开启代理 (支持自定义端口或地址，如: proxy_on 10808 或 proxy_on 192.168.1.5:7890)
 function proxy_on
     set -l addr "$PROXY_ADDR"
-    if test (count $argv) -gt 0
-        if string match -r '^\d+$' -- $argv[1]
-            set addr "127.0.0.1:$argv[1]"
+    set -l quiet false
+
+    for arg in $argv
+        if test "$arg" = "--quiet"
+            set quiet true
+        else if string match -qr '^\d+$' -- "$arg"
+            set addr "127.0.0.1:$arg"
         else
-            set addr "$argv[1]"
+            set addr "$arg"
         end
     end
 
     set -gx http_proxy "http://$addr"
     set -gx https_proxy "http://$addr"
-    set -gx all_proxy "socks5://$addr"
+    set -gx all_proxy "socks5h://$addr"
     set -gx HTTP_PROXY "http://$addr"
     set -gx HTTPS_PROXY "http://$addr"
-    set -gx ALL_PROXY "socks5://$addr"
-    echo "[+] 终端代理已开启 (Proxy: $addr)"
+    set -gx ALL_PROXY "socks5h://$addr"
+    set -gx no_proxy "localhost,127.0.0.1,::1"
+    set -gx NO_PROXY "$no_proxy"
+
+    if test "$quiet" = false
+        echo "[+] 终端代理已开启 (Proxy: $addr)"
+    end
 end
 
 # 关闭代理
@@ -33,8 +42,13 @@ function proxy_off
     set -e HTTP_PROXY
     set -e HTTPS_PROXY
     set -e ALL_PROXY
+    set -e no_proxy
+    set -e NO_PROXY
     echo "[-] 终端代理已关闭"
 end
+
+# 新终端默认启用规则代理；具体直连/代理规则由代理客户端决定。
+proxy_on --quiet
 
 # 查看代理状态
 function proxy_status
@@ -69,6 +83,9 @@ function ask_agy
     proxy_on
     agy $argv
 end
+
+# Keep Starship and Noctalia's generated palette in the dotfiles repository.
+set -gx STARSHIP_CONFIG "$HOME/NyxNiri/v2/starship.toml"
 
 # ==============================================================================
 # NyxNiri TUI Cheatsheet 助手 (唯一指令: nyxhelp)

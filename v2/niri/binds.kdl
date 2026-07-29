@@ -9,6 +9,9 @@ binds {
     // -------------------------------------------------------------------------
     // 1. 会话与系统控制 / Session & System Controls
     // -------------------------------------------------------------------------
+    // Caps Lock 在 input 中映射为 Menu，用于切换输入法。
+    Menu repeat=false { spawn "fcitx5-remote" "-t"; }
+
     // 切换概览视角 (禁止按键重复) / Toggle workspace overview (prevent key repeat)
     Mod+Tab repeat=false { toggle-overview; }
 
@@ -21,8 +24,8 @@ binds {
     // 重新加载 Niri 配置文件 / Reload Niri configuration file
     Mod+Shift+R { spawn "niri" "msg" "action" "load-config-file"; }
 
-    // 锁定屏幕 (使用 Noctalia 原生锁屏) / Lock screen using Noctalia native lockscreen
-    Mod+L { spawn "noctalia" "msg" "session" "lock"; }
+    // 保留本机现有的 Swaylock 锁屏习惯。
+    Mod+L { spawn "swaylock"; }
 
     // 显示快捷键提示覆盖层 / Show interactive hotkey overlay
     Mod+Slash { show-hotkey-overlay; }
@@ -69,6 +72,7 @@ binds {
     // 左手单手焦点控制 / One-handed Left-hand Focus Controls
     Mod+Z { focus-column-left; }
     Mod+C { focus-column-right; }
+    Mod+H { focus-column-left; }
     Mod+J { focus-window-down; }
     Mod+K { focus-window-up; }
 
@@ -81,6 +85,10 @@ binds {
     // Shift 辅助精准移动 / Movement with Shift modifier
     Mod+Shift+Left  { move-column-left; }
     Mod+Shift+Right { move-column-right; }
+    Mod+Shift+H { move-column-left; }
+    Mod+Shift+L { move-column-right; }
+    Mod+Shift+J { move-window-down; }
+    Mod+Shift+K { move-window-up; }
 
     // 工作区方向导航 / Workspace Navigation
     Mod+D { focus-workspace-down; }

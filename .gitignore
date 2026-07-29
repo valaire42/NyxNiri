@@ -1,4 +1,14 @@
-# NyxNiri Git Ignore Rules
+# Runtime-generated Fish state
+/v2/fish/fish_variables
+
+# Runtime-selected Niri effect profile
+/v2/niri/effects.kdl
+
+# Local editor and migration leftovers
+*.bak
+*.backup
+*.swp
+*~
 
 # Audit methodology document
 审查方案.md
