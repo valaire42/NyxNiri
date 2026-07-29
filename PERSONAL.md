@@ -18,6 +18,21 @@ git merge --ff-only upstream/main
 git push origin main
 git switch personal
 git merge main
+git push origin personal
+```
+
+Run the full local validation before committing or pushing:
+
+```bash
+./scripts/validate.sh
+```
+
+Recommended repository-local Git settings:
+
+```bash
+git config rerere.enabled true
+git config merge.conflictstyle zdiff3
+git config pull.ff only
 ```
 
 ## Local layout
@@ -30,3 +45,15 @@ The active configuration directories under `~/.config` point at this checkout:
 
 The active Starship configuration is `v2/starship.toml`.
 Personal wallpapers remain outside Git at `~/Pictures/Wallpapers`.
+
+## Safe cache cleanup
+
+Cache cleanup always shows a plan before deleting anything:
+
+```bash
+clean --dry-run       # Preview only
+clean                 # Preview, then ask once before user-level cleanup
+clean --yes           # Non-interactive user-level cleanup
+clean --system        # Preview and explicitly include sudo/system cleanup
+clean --system --yes  # Non-interactive user + system cleanup
+```

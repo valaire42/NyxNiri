@@ -126,7 +126,8 @@ function nyxhelp --description "NyxNiri Cheatsheet速查手册"
             set_color -o yellow; echo -n "     in <包名>               "; set_color green; echo "-> 运行 shelly 安装软件包"; set_color normal
             set_color -o yellow; echo -n "     se                      "; set_color green; echo "-> 模糊搜索软件包并 fzf 交互安装"; set_color normal
             set_color -o yellow; echo -n "     un                      "; set_color green; echo "-> 模糊搜索已安装包并 fzf 交互卸载"; set_color normal
-            set_color -o yellow; echo -n "     clean [--auto]          "; set_color green; echo "-> 扫描并清理大缓存与日志垃圾"; set_color normal
+            set_color -o yellow; echo -n "     clean [--dry-run]       "; set_color green; echo "-> 预览清理计划，确认后执行用户级清理"; set_color normal
+            set_color -o yellow; echo -n "     clean --system          "; set_color green; echo "-> 明确启用需要 sudo 的系统级清理"; set_color normal
             return
         case keys bind keybindings
             set_color -o magenta; echo "  [ Niri 桌面核心快捷键 ]"; set_color normal
