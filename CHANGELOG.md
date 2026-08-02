@@ -1,5 +1,85 @@
 # Changelog
 
+## [v2.1.14] - 2026-07-31
+
+### Fixed
+
+- **纯 TTY 控制台图标降级兼容 (TTY Console Icon Fallback, Fix Issue #8)**: 修复在退出桌面环境进入纯 Linux 虚拟控制台（TTY）时，命令行提示符因不支持渲染 Nerd Font 而显示方块乱码的问题。通过检测 `$TERM == "linux"`，自动回退并禁用 Starship 提示符与 `eza --icons`，在桌面终端保留高颜值配置的同时，为纯字符 TTY 环境提供干净的原生纯 ASCII 体验。
+
+## [v2.1.13] - 2026-07-31
+
+### Fixed
+
+- **在线安装管道交互修复 (Pipeline Interactive Mode Fix)**: 修复了使用 `curl -sL ... | bash` 安装时，控制台菜单因为 stdin 被管道占用而瞬间自动跳过的问题。引导程序现在会智能识别管道环境，并在主控制台启动时将键盘控制权强行重定向回物理终端 `/dev/tty`，完美恢复交互式安装体验。
+
+## [v2.1.12] - 2026-07-31
+
+### Added / Improved
+
+- **安装脚本全面模块化拆分 (Modular Script Architecture)**:
+  - 将原单文件约 1800 行的 `install.sh` 重构拆分为模块化架构：根目录仅保留极简 `install.sh` 引导程序（兼顾 `curl` 在线一键安装与本地仓库部署），根目录简洁利落。
+  - 主程序控制台解耦移入 `lib/main.sh`，并划分出 7 大功能库模块：`lib/core.sh` (核心基础/日志/Trap), `lib/i18n.sh` (双语国际化字典), `lib/network.sh` (镜像源回退/超时防断), `lib/deps.sh` (依赖检测/安装), `lib/backup.sh` (快照备份/回滚/卸载), `lib/deploy.sh` (原子部署/自适应替换), `lib/doctor.sh` (健康诊断与 Bug Report 导出)。
+- **Bash 严苛执行模式与安全性强化 (Strict Shell Mode & Safety Hardening)**:
+  - 全库模块开启 `set -euo pipefail` 严格错误与未定义变量捕获模式，全面消除未初始化变量可能引发的逻辑与部署陷阱。
+  - 优化 `trap cleanup` 机制，所有临时路径统一入队注册并自动防死锁清理。
+- **`*__custom__*` 私有配置通配继承与数字排序支持 (Enhanced Custom Preservation Protocol)**:
+  - 升级部署引擎中的 `atomic_replace_item()`，匹配规则扩展为 `*__custom__*`。
+  - 全面支持无后缀文件（如 `__custom__env`）、规则文件（如 `01__custom__.fish`）及数字前缀排序，允许用户通过前缀（如 `01-` / `99-`）精确控制在 Fish `conf.d/` 或其它加载环境中的字母表解析与覆盖顺序。
+  - 在 `find` 引擎中引入 `-prune` 剪枝，连根提取 `*__custom__*` 目录及其内部所有脚本与素材，彻底消除重复递归与多余控制台日志。
+- **Kitty 终端私有配置挂载补全**: 在 `v2/kitty/kitty.conf` 最末尾接入 `include __custom__.conf` 挂载点，并在 `v2/kitty/__custom__.conf` 中下发双语注释模版，预置 `include glob:*__custom__*.conf` 高级通配指令。
+- **文档与测试规范更新**: 同步更新 `README.md` 中英文版关于 `*__custom__*` 通配与数字前缀排序的标注；在 `审查方案.md` 中新增物理隔离沙箱与实机 `~/.config` 测试方法规范及 Changelog 归档。
+
+### Fixed / Hardened
+
+- **字体识别算法与依赖菜单交互修复 (Package Detection & Dep Menu State Fix)**:
+  - 修复 `lib/deps.sh` 依赖检测：优先通过 `pacman -Qq <pkg>` 查询包数据库，结合增强正则匹配，彻底解决 `ttf-jetbrains-mono-nerd` 和 `noto-fonts-cjk` 因空格/后缀在 `fc-list` 中匹配失败导致误报 `[未安装]` 的缺陷。
+  - 修复依赖安装菜单交互：解耦系统检测 `check_all_deps` 与用户交互勾选数组 `DEP_SELECT`，解决每次循环按键刷新都导致用户 `[*]` / `[ ]` 勾选状态被强制擦除重置的 bug。
+- **单文件部署类型隔离 (Single File Deployment Hardening)**: 修复 `atomic_replace_dir` 在处理单文件（如 `starship.toml`）时尝试执行目录 `find` 与 `mkdir` 的类型混淆缺陷，隔离文件级原子替换与目录替换逻辑。
+- **非 TTY 与批处理环境崩溃防护**: 在交互读取处增加 `[ -t 0 ] && [ -c /dev/tty ]` 联合校验，解决在管道、非交互及无 TTY 环境下因 `set -e` 导致脚本突然中断报错的问题。
+- **全仓库鲁棒性审查修复 (Full Repository Robustness Audit)**:
+  - **`lib/backup.sh`**: `rollback_configs` 回滚循环从非原子 `rm -rf` + `cp -rP` 改为 `atomic_replace_dir`，消除 Ctrl+C 中断时配置目录只删不建的数据丢失风险，与 `deploy_selected_configs` 保持一致。
+  - **`lib/network.sh`**: `safe_pull_or_reset` 中 `git pull` 和 `git fetch` 添加 `http.lowSpeedTime=15` 超时配置，防止网络不通时菜单更新操作无限挂起；`ensure_repo` 的 `rm -rf` 补充路径深度（≥3 层 `/`）校验加固高危删除安全保护。
+  - **`lib/deploy.sh`**: 将 `noctalia-config.toml` 壁纸路径替换从依赖 `图片` 中文字符改为 TOML 键名精准匹配（`^directory` / `^video_directory`），兼容所有语言系统（如英文 `~/Pictures`）；修复 `export VAR=$(mktemp)` 在 `set -e` 下掩盖 mktemp 失败的 Bash 语义陷阱，改为先赋值后 export。
+  - **`lib/doctor.sh`**: 将 noctalia 检测从单一分支拆分为三条独立诊断，区分「noctalia 未安装」与「进程未运行」，提升故障排查精度。
+  - **`v2/niri/toggle-eyecare.sh`**: 添加 `set -uo pipefail` 严格模式（不开 `-e`，保留 pgrep `&&` 控制流语义）。
+  - **`审查方案.md`**: 1.2 节补充软链接例外条款（系统配置内部互链不违反隔离原则）；第 4 节归档全量审查记录。
+  - **`README.md`**: 修复 `nyxhelp --all` 错误参数为 `nyxhelp all`；补全 `nyxniri install [full|config]` 参数说明；目录树添加缺失的 `lib/` 核心模块目录条目（中英文均已修复）。
+
+## [v2.1.11] - 2026-07-30
+
+### Added / Improved
+
+- **Dunder 私有配置与文件夹继承机制 (Dunder Custom Preservation Protocol)**: 在 `install.sh` 的 `atomic_replace_dir()` 原子替换引擎中接入针对 `__custom__.*` 私有文件与 `__custom__/` 私有命名空间文件夹的继承防护逻辑。在更新部署时自动将用户个人的入口配置（如 `__custom__.kdl`, `__custom__.fish`）及整个私有文件夹连根提取并无缝合并，彻底解决系统覆盖更新时用户自定义脚本被破坏的问题。
+- **自定义文件双语模版预置**: 在 `v2/niri/__custom__.kdl` 与 `v2/fish/conf.d/__custom__.fish` 下下发预置的中英双语空白注释模版，并在 `v2/niri/config.kdl` 末尾默认挂载 `include "__custom__.kdl"` 引入钩子。
+- **部署日志透明化与末尾总结输出**: 在配置覆盖阶段提供亮蓝色的可视化日志沉淀，并在部署完成前自动归档打印 `[ NyxNiri Customizations Preserved ]` 摘要总结卡片；离开时自动安全回收临时日志句柄。
+- **README 文档与描述修正**: 在 README 中英文版中新增 `> [!TIP]` 标注的 Dunder 自定义配置使用说明，并修正安装备份提示为可选预留逻辑。
+
+### Changed / Refactored
+
+- **Git 克隆与镜像降级策略重构 (`clone_repo_with_fallback`)**: 在 `install.sh` 中废弃先通过 `git ls-remote` 预测试延迟的 `select_git_mirror` 方案，重构为按优先级直接尝试 `git clone --depth 1` 并自动回退的引擎。当某一节点拉取失败时自动清理残存文件夹并切至下一个镜像节点，显著提升在不稳定网络环境下的部署成功率与抗波动能力。
+- **缓存目录验证与自动修复 (`ensure_repo`)**: 校验逻辑升级为严格检查 `$CACHE_DIR/.git` 文件夹的存在性；若缓存目录存在但非合法 Git 仓库（如上次异常中断留下的空目录），自动触发 `rm -rf` 彻底清理后重新拉取，防范因残缺目录导致误判或部署阻断。
+- **代码精简与规范清理**: 移除测速与毫秒耗时计算等约 30 行非核心开销代码，使主干流程更加直观干净；清理脚本内多处尾随空格（Trailing Whitespaces）。
+
+## [v2.1.10] - 2026-07-30
+
+### Added / Improved
+
+- **多节点镜像源阶梯降级 (3-Tier Mirror Fallback Protocol)**: 在 `install.sh` 中引入极强鲁棒性的镜像降级引擎。网络拉取与 Git 仓库克隆严格遵循 **官方直连 $\rightarrow$ Fastly jsDelivr CDN $\rightarrow$ gh-proxy 镜像代理 (`gh-proxy.org` / `ghproxy.net`)** 阶梯降级策略；彻底清理废弃的 `bgithub.xyz` 站点。
+- **安装日志透明化沉淀 (Explicit & Transparent Logging)**: 在 Git 节点测试、资源下载与 Fisher 插件安装过程中，引入带色彩的实时终端进度 Log 输出（包含 HTTP 状态码与连通耗时），同步沉淀至 `$LOG_DIR/install.log` (`~/.local/state/NyxNiri/install.log`)。
+- **双模式安装与镜像克隆文档重构**: 在 `README.md` 中英文版中明确划分为 **独立在线管道模式 (Standalone)** 与 **仓库部署模式 (Repository)**；在网络加速卡片中增加 `git clone https://gh-proxy.org/https://github.com/ech678/NyxNiri.git` 镜像克隆指令。
+- **集中化镜像源注册表 (Centralized Mirror Registry)**: 在 `install.sh` 顶部全局集中定义 `GIT_MIRROR_REGISTRY` 与 `RAW_MIRROR_TEMPLATES` 数组，实现镜像配置与探测下载引擎彻底解耦，极大提升项目可维护性。
+- **`set -e` 安全隔离与 Payload 校验**: 隔离 `git fetch` 与 `curl` 网络命令，引入双重超时防护（`--connect-timeout 3` 与 `-m 10`）及 Content-Type HTML 拦截校验，防止网络中断或 404 网页拦截打断安装流程。
+- **Fish Shell 代理诊断增强 (`proxy_status`)**: 在 `v2/fish/config.fish` 的 `proxy_status` 指令中新增对 `https://github.com` 的 HTTP 响应与耗时测试，方便用户一眼分辨终端代理接管 GitHub 流量的状态。
+
+### Fixed / Hardened
+
+- **壁纸无痛增量同步 (Incremental Wallpaper Sync, Fix Issue #5)**: 彻底重构 `deploy_wallpapers()` 为 `cp -an "$wp_src"/. "$wp_dest"/` 静默增量同步。在自动补全与升级仓库新增壁纸/视频的同时，**100% 完好保留**用户在 `~/Pictures/Wallpapers` 中的个人图片与视频文件；淘汰原有的破坏性 `rm -rf` 整盘清空与二选一弹窗。
+- **配置纯净直接覆盖与消除误判弹窗**: 还原 `atomic_replace_dir()` 为干净原子的直接整盘覆盖，完全移除 `has_custom` 误判检测逻辑，消除 `effects.kdl`（运行时生成）和 `fish_variables`（Fish 动态生成）等非仓库文件导致频繁误弹的问题；彻底消除误导性的备份文案，配置覆盖行为完全由开头的 `:: 是否在部署前备份当前配置？[y/N]` 统一掌控。
+- **Fish 包管理交互降级兼容 (`se` / `un`)**: 在 `v2/fish/config.fish` 的 `se` (模糊搜索安装) 与 `un` (模糊搜索卸载) 快捷指令中添加 `paru` $\rightarrow$ `yay` $\rightarrow$ `pacman` 动态感知降级检测。当系统未安装 `paru` 时自动使用 `yay` 或 `pacman`，避免命令直接报错崩溃。
+- **Fisher 自动安装网络超时防护**: 在 `install.sh` 的 Fisher 自动安装管道中为 `curl` 添加 `-sfL` (`--fail`) 选项，防止网络超时或 GitHub Raw 拦截返回 HTTP 40x/50x 错误网页时打断 Fish 初始化。
+- **README 文档校对与 CLI 表格补齐**: 在 README 中英文 CLI 工具说明表格中补齐 `nyxniri install [mode]` 与 `nyxniri update [--force]` 指令说明；同步在 `审查方案.md` Changelog 历史集中归档全量审查记录。
+- **README 视觉与排版全面优化 (Visual & Typography Overhaul)**: 快捷键表格全面升级为 `<kbd>` 键帽样式（4 张表格 52 行）；修正 Material You 取色描述为 Noctalia V5 原生取色 + 自定义 Lua 钩子桥接视频壁纸；修正 `Super+J/K` 方向描述 (`up/down` → `down/up`)；故障排除段落标题与正文拆分独立；中文段落消除名词跨行断裂（`Noctalia V5`、`护眼模式 (Super+N)` 等）；安装模式描述结构化排版；修复中文版 LaTeX `$\rightarrow$` 为 Unicode `→`；`lua` 规范为 `Lua`；底部添加分隔线；中文 NOTE/WARNING 断行修复。
+
 ## [v2.1.9] - 2026-07-29
 
 ### Added

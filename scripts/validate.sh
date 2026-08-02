@@ -96,6 +96,7 @@ run_check "无未解决的合并冲突标记" check_conflict_markers
 
 BASH_FILES=(
     "$ROOT_DIR/install.sh"
+    "$ROOT_DIR"/lib/*.sh
     "$ROOT_DIR/v2/fish/clean-cache"
     "$ROOT_DIR/v2/niri/toggle-eyecare.sh"
     "$ROOT_DIR"/v2/noctalia/*.sh
