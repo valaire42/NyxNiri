@@ -9,7 +9,9 @@
 #   - Pure Bash integer math formatting (no external dependencies like 'bc')
 #   - Graceful fallback for various package managers (shelly, pacman, yay, paru, flatpak, apt, brew)
 #   - Dynamic ~/.cache scan by size threshold (no hardcoded per-app whitelist to maintain)
-#   - Non-interactive automation mode (-y/--yes/--auto) for cron/systemd timer usage
+#   - Preview and one approval gate before any destructive operation
+#   - Explicit --system opt-in for privileged cleanup
+#   - Non-interactive user cleanup mode (-y/--yes/--auto) for automation
 #   - Extra system junk cleanup: stale kernel module dirs, systemd-coredump dumps
 # ==============================================================================
 
@@ -23,17 +25,50 @@ CACHE_SIZE_THRESHOLD_MB=50
 CACHE_SIZE_THRESHOLD_BYTES=$((CACHE_SIZE_THRESHOLD_MB * 1024 * 1024))
 
 # Command-line arguments
-AUTO_MODE=false
+ASSUME_YES=false
+DRY_RUN=false
+SYSTEM_CLEAN=false
+
+usage() {
+    cat <<'EOF'
+用法: clean-cache [选项]
+
+默认行为：扫描并展示清理计划，确认后仅执行用户级清理。
+
+选项:
+  -n, --dry-run       只展示清理计划，不删除任何内容
+  -y, --yes           跳过确认并执行用户级清理
+      --auto          与 --yes 相同，适合非交互任务
+      --system        同时执行需要 sudo 的系统级清理
+  -h, --help          显示本帮助信息
+
+示例:
+  clean-cache --dry-run
+  clean-cache --yes
+  clean-cache --system
+  clean-cache --system --yes
+EOF
+}
+
 for arg in "$@"; do
     case "$arg" in
         -y|--yes|--auto)
-            AUTO_MODE=true
+            ASSUME_YES=true
+            ;;
+        -n|--dry-run)
+            DRY_RUN=true
+            ;;
+        --system)
+            SYSTEM_CLEAN=true
             ;;
         -h|--help)
-            echo "用法: clean-cache [-y|--yes|--auto] [-h|--help]"
-            echo "  -y, --yes, --auto   跳过系统级清理确认，适合 cron/systemd timer 自动运行"
-            echo "  -h, --help          显示本帮助信息"
+            usage
             exit 0
+            ;;
+        *)
+            echo "错误: 未知选项 '$arg'" >&2
+            usage >&2
+            exit 2
             ;;
     esac
 done
@@ -119,6 +154,11 @@ format_size() {
 clean_dir_contents() {
     local dir=$1
     local name=$2
+    if [[ "$EXECUTION_APPROVED" != true ]]; then
+        log_error "安全闸门未开启，拒绝清理 ${name}。"
+        return 1
+    fi
+
     # CRITICAL Safety Guards:
     # 1. Non-empty path
     # 2. Not root directory
@@ -141,6 +181,64 @@ clean_dir_contents() {
     fi
 }
 
+show_cleanup_plan() {
+    local entry size readable_size
+    local candidate_count=0
+    local candidate_bytes=0
+    local old_file_count=0
+    local trash_size=0
+    local detected_tools=()
+
+    log_header "清理计划（尚未删除任何内容）"
+    echo "用户级清理:"
+
+    if [[ -d "$HOME/.cache" ]]; then
+        for entry in "$HOME/.cache"/*; do
+            [[ -d "$entry" ]] || continue
+            size=$(du -sb "$entry" 2>/dev/null | awk '{print $1}')
+            if [[ -n "$size" && "$size" -ge "$CACHE_SIZE_THRESHOLD_BYTES" ]]; then
+                readable_size=$(format_size "$size")
+                printf "  - 大型缓存: %s (%s)\n" "$(basename "$entry")" "$readable_size"
+                ((candidate_count++))
+                ((candidate_bytes += size))
+            fi
+        done
+
+        old_file_count=$(find "$HOME/.cache" -type f -atime +"$CACHE_RETENTION_DAYS" -print 2>/dev/null | wc -l)
+    fi
+
+    if [[ "$candidate_count" -eq 0 ]]; then
+        echo "  - 未发现超过 ${CACHE_SIZE_THRESHOLD_MB} MiB 的顶层缓存目录"
+    else
+        echo "  - 大型缓存合计: ${candidate_count} 个，约 $(format_size "$candidate_bytes")"
+    fi
+    echo "  - 超过 ${CACHE_RETENTION_DAYS} 天未访问的缓存文件: ${old_file_count} 个"
+
+    for tool in pip npm yarn pnpm bun go; do
+        command -v "$tool" >/dev/null 2>&1 && detected_tools+=("$tool")
+    done
+    if [[ ${#detected_tools[@]} -gt 0 ]]; then
+        echo "  - 开发工具缓存: ${detected_tools[*]}"
+    fi
+    [[ -d "$HOME/.cargo/registry/cache" ]] && echo "  - Cargo registry 与 Git 缓存"
+
+    if [[ -d "$HOME/.local/share/Trash" ]]; then
+        trash_size=$(du -sb "$HOME/.local/share/Trash" 2>/dev/null | awk '{print $1}')
+    fi
+    echo "  - 用户垃圾箱: $(format_size "${trash_size:-0}")"
+
+    if "$SYSTEM_CLEAN"; then
+        echo
+        echo "系统级清理（已通过 --system 启用）:"
+        echo "  - 软件包缓存、孤立包与未使用的 Flatpak 运行时"
+        echo "  - 旧内核模块、Systemd 日志与核心转储"
+        echo "  - 内核页面缓存（需要 sudo）"
+    else
+        echo
+        echo "系统级清理: 跳过；如确有需要，请显式添加 --system"
+    fi
+}
+
 # Print Script Banner
 echo -e "${BOLD}${MAGENTA}"
 echo "    ██████╗██╗     ███████╗ █████╗ ███╗   ██╗"
@@ -149,12 +247,37 @@ echo "   ██║     ██║     █████╗  ███████�
 echo "   ██║     ██║     ██╔══╝  ██╔══██║██║╚██╗██║"
 echo "   ╚██████╗███████╗███████╗██║  ██║██║ ╚████║"
 echo "    ╚══════╝╚══════╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝"
-echo -e "         一键系统缓存清理工具 V1.3 (智能版) ${NC}"
+echo -e "         一键系统缓存清理工具 V1.4 (安全预览版) ${NC}"
 echo "=============================================="
 
 # 1. Capture Initial Disk Space
 INITIAL_SPACE=$(get_free_space)
 log_info "当前可用空间: $(format_size "$INITIAL_SPACE")"
+
+EXECUTION_APPROVED=false
+show_cleanup_plan
+
+if "$DRY_RUN"; then
+    log_success "Dry-run 完成：未删除任何内容。"
+    exit 0
+fi
+
+if "$ASSUME_YES"; then
+    log_warning "已使用 --yes/--auto，跳过交互确认。"
+elif [[ ! -t 0 ]]; then
+    log_error "非交互环境必须使用 --dry-run 或 --yes。"
+    exit 2
+else
+    echo
+    read -r -p "确认执行以上清理计划吗? [y/N] " response
+    response=${response,,}
+    if [[ ! "$response" =~ ^(yes|y)$ ]]; then
+        log_info "用户取消，未删除任何内容。"
+        exit 0
+    fi
+fi
+
+EXECUTION_APPROVED=true
 
 # 2. User Space Cache Directory Clean
 log_header "清理用户缓存目录 (~/.cache)"
@@ -236,19 +359,9 @@ log_header "清理系统垃圾箱"
 clean_dir_contents "$HOME/.local/share/Trash" "系统回收站"
 
 
-# 5. System-Level Cache (Requires root/sudo)
-log_header "系统级缓存清理 (需要 sudo 权限)"
-
-# Ask the user if they want to perform root level cleaning (skipped in --auto mode)
-if $AUTO_MODE; then
-    log_info "自动化模式 (--auto)，跳过确认，直接执行系统级清理..."
-    response="y"
-else
-    read -r -p "是否进行系统级清理 (包含系统日志、系统包缓存、内存缓存等)? [y/N] " response
-    response=${response,,} # to lowercase
-fi
-
-if [[ "$response" =~ ^(yes|y)$ ]]; then
+# 5. System-Level Cache (Requires explicit --system and root/sudo)
+if "$SYSTEM_CLEAN"; then
+    log_header "系统级缓存清理 (需要 sudo 权限)"
     # Prompt for sudo early to avoid multiple prompts
     if sudo -v; then
         # Keep-alive sudo until script finishes
@@ -386,7 +499,8 @@ if [[ "$response" =~ ^(yes|y)$ ]]; then
         log_warning "未获得 sudo 权限，已跳过系统级清理。"
     fi
 else
-    log_info "已跳过系统级清理。"
+    log_header "系统级缓存清理"
+    log_info "未指定 --system，已跳过所有系统级操作。"
 fi
 
 
